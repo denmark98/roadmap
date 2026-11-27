@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roadmap Tracker – Dynamics 365, Power Platform and Copilot</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--fg:#1b2430;--muted:#5d6b7c;--line:#dde2e9;--accent:#0b5cad;--accent-fg:#fff;
+--s-dev:#8a5a00;--s-dev-bg:#fff1d6;--s-roll:#0b5cad;--s-roll-bg:#e1eefb;--s-done:#1d6b3a;--s-done-bg:#dff3e6;--s-can:#8a1f2b;--s-can-bg:#fbe3e6;--new:#c2410c}
+@media (prefers-color-scheme:dark){:root{--bg:#10151c;--panel:#18202a;--fg:#e6ebf1;--muted:#9aa8b8;--line:#2b3644;--accent:#5aa6f0;--accent-fg:#06121f;
+--s-dev:#f0c36a;--s-dev-bg:#3a2d10;--s-roll:#8cc4fa;--s-roll-bg:#16304d;--s-done:#7dd69b;--s-done-bg:#14341f;--s-can:#f19aa3;--s-can-bg:#40181d;--new:#fb923c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:24px max(16px,env(safe-area-inset-right)) 48px max(16px,env(safe-area-inset-left))}
+h1{margin:0 0 4px;font-size:1.6rem;text-wrap:balance}
+.sub{color:var(--muted);margin:0 0 20px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:18px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.tile b{display:block;font-size:1.4rem;font-variant-numeric:tabular-nums}
+.tile span{color:var(--muted);font-size:.85rem}
+.tile[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.filters{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:10px;margin-bottom:10px}
+.filters input,.filters select{width:100%;padding:8px 10px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;font:inherit}
+.bar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:12px;color:var(--muted)}
+.bar label{display:flex;gap:6px;align-items:center;cursor:pointer}
+button.link{background:none;border:0;color:var(--accent);font:inherit;cursor:pointer;padding:0;text-decoration:underline}
+.item{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:8px;min-width:0}
+.item h3{margin:0 0 4px;font-size:1rem}
+.item h3 a{color:var(--fg);text-decoration:none}.item h3 a:hover{color:var(--accent);text-decoration:underline}
+.meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.82rem;color:var(--muted)}
+.pill{padding:1px 8px;border-radius:999px;font-weight:600;font-size:.76rem}
+.st-dev{background:var(--s-dev-bg);color:var(--s-dev)}
+.st-roll{background:var(--s-roll-bg);color:var(--s-roll)}
+.st-done{background:var(--s-done-bg);color:var(--s-done)}
+.st-can{background:var(--s-can-bg);color:var(--s-can)}
+.fam{border:1px solid var(--line);padding:0 8px;border-radius:999px}
+.newtag{color:var(--new);font-weight:700}
+.sum{margin:6px 0 0;color:var(--muted);font-size:.9rem;overflow-wrap:anywhere}
+.more{display:block;margin:16px auto;padding:8px 18px;background:var(--accent);color:var(--accent-fg);border:0;border-radius:6px;font:inherit;cursor:pointer}
+.empty,.err{padding:24px;text-align:center;color:var(--muted)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:760px){.filters{grid-template-columns:1fr 1fr}.filters input{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Roadmap Tracker</h1>
+  <p class="sub" id="sub">Loading…</p>
+  <div class="tiles" id="tiles" role="group" aria-label="Filter by product family"></div>
+  <div class="filters">
+    <input id="q" type="search" placeholder="Search title or description" aria-label="Search">
+    <select id="product" aria-label="Product"><option value="">All products</option></select>
+    <select id="status" aria-label="Status"><option value="">Any status</option></select>
+    <select id="phase" aria-label="Release phase"><option value="">Any phase</option></select>
+    <select id="cloud" aria-label="Cloud"><option value="">Any cloud</option></select>
+  </div>
+  <div class="bar">
+    <span id="count"></span>
+    <label><input type="checkbox" id="newOnly"> New in the last 7 days</label>
+    <button class="link" id="reset">Clear filters</button>
+  </div>
+  <div id="list"></div>
+  <button class="more" id="more" hidden>Show more</button>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const state={fam:"",q:"",product:"",status:"",phase:"",cloud:"",newOnly:false,shown:100};
+const STCLS={"In development":"st-dev","Rolling out":"st-roll","Launched":"st-done","Cancelled":"st-can"};
+let data=[];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const weekAgo=()=>{const d=new Date();d.setDate(d.getDate()-7);return d.toISOString().slice(0,10)};
+const fillSelect=(id,vals)=>{const el=$(id);[...new Set(vals)].filter(Boolean).sort().forEach(v=>el.add(new Option(v,v)))};
+
+function filtered(){
+  const q=state.q.toLowerCase(),wk=weekAgo();
+  return data.filter(i=>
+    (!state.fam||i.family===state.fam)&&
+    (!state.product||i.products.includes(state.product))&&
+    (!state.status||i.status===state.status)&&
+    (!state.phase||i.phase.includes(state.phase))&&
+    (!state.cloud||i.clouds.includes(state.cloud))&&
+    (!state.newOnly||(i.firstSeen&&i.firstSeen>=wk))&&
+    (!q||(i.title+" "+i.summary).toLowerCase().includes(q)));
+}
+function render(){
+  const rows=filtered(),wk=weekAgo();
+  $("count").textContent=rows.length.toLocaleString()+" of "+data.length.toLocaleString()+" items";
+  $("list").innerHTML=rows.length?rows.slice(0,state.shown).map(i=>`
+    <article class="item">
+      <h3><a href="https://www.microsoft.com/microsoft-365/roadmap?id=${esc(i.id)}" target="_blank" rel="noopener">${esc(i.title)}</a></h3>
+      <div class="meta">
+        <span class="pill ${STCLS[i.status]||""}">${esc(i.status||"Unknown")}</span>
+        <span class="fam">${esc(i.products.join(" · "))}</span>
+        ${i.phase.length?`<span>${esc(i.phase.join(", "))}</span>`:""}
+        ${i.clouds.length?`<span>${esc(i.clouds.join(", "))}</span>`:""}
+        <span>Updated ${esc(i.updated)}</span>
+        ${i.firstSeen&&i.firstSeen>=wk?'<span class="newtag">New</span>':""}
+        <span>ID ${esc(i.id)}</span>
+      </div>
+      ${i.summary?`<p class="sum">${esc(i.summary)}</p>`:""}
+    </article>`).join(""):'<div class="empty">No items match these filters.</div>';
+  $("more").hidden=rows.length<=state.shown;
+  $("more").textContent="Show more ("+(rows.length-state.shown)+" left)";
+  document.querySelectorAll(".tile").forEach(t=>t.setAttribute("aria-pressed",String(t.dataset.fam===state.fam)));
+}
+function build(){
+  const fams={};data.forEach(i=>fams[i.family]=(fams[i.family]||0)+1);
+  $("tiles").innerHTML=`<button class="tile" data-fam=""><b>${data.length}</b><span>All items</span></button>`+
+    Object.entries(fams).sort((a,b)=>b[1]-a[1]).map(([f,n])=>`<button class="tile" data-fam="${esc(f)}"><b>${n}</b><span>${esc(f)}</span></button>`).join("");
+  fillSelect("product",data.flatMap(i=>i.products));
+  fillSelect("status",data.map(i=>i.status));
+  fillSelect("phase",data.flatMap(i=>i.phase));
+  fillSelect("cloud",data.flatMap(i=>i.clouds));
+}
+$("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t)return;state.fam=t.dataset.fam;state.shown=100;render()});
+["product","status","phase","cloud"].forEach(k=>$(k).addEventListener("change",e=>{state[k]=e.target.value;state.shown=100;render()}));
+$("q").addEventListener("input",e=>{state.q=e.target.value;state.shown=100;render()});
+$("newOnly").addEventListener("change",e=>{state.newOnly=e.target.checked;state.shown=100;render()});
+$("more").addEventListener("click",()=>{state.shown+=100;render()});
+$("reset").addEventListener("click",()=>{Object.assign(state,{fam:"",q:"",product:"",status:"",phase:"",cloud:"",newOnly:false,shown:100});
+  ["q","product","status","phase","cloud"].forEach(k=>$(k).value="");$("newOnly").checked=false;render()});
+
+fetch("data.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(d=>{
+  data=d.items;
+  $("sub").textContent="Dynamics 365, Power Platform, Dataverse, Copilot (M365), Copilot Studio, Work IQ and Agent 365 from the Microsoft 365 roadmap feed. Data refreshed "+d.generated+".";
+  build();render();
+}).catch(e=>{$("sub").textContent="";$("list").innerHTML='<div class="err">Could not load data.json ('+esc(e.message)+'). If you opened this file directly, serve it over http instead.</div>'});
+</script>
+</body>
+</html>
