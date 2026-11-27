@@ -39,7 +39,13 @@ button.link{background:none;border:0;color:var(--accent);font:inherit;cursor:poi
 .meta>*{min-width:0;overflow-wrap:anywhere}
 .fam{border:1px solid var(--line);padding:0 8px;border-radius:999px}
 .newtag{color:var(--new);font-weight:700}
-.sum{margin:6px 0 0;color:var(--muted);font-size:.9rem;overflow-wrap:anywhere}
+.sum{margin:6px 0 0;color:var(--muted);font-size:.9rem;overflow-wrap:anywhere;white-space:pre-line;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
+.sum.open{display:block;-webkit-line-clamp:unset;line-clamp:unset;overflow:visible}
+.fold{margin-top:4px;font-size:.85rem}
+.docs{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:.85rem}
+.docs a{color:var(--accent);overflow-wrap:anywhere;min-width:0}
+.muted{color:var(--muted)}
+.more[hidden]{display:none}
 .more{display:block;margin:16px auto;padding:8px 18px;background:var(--accent);color:var(--accent-fg);border:0;border-radius:6px;font:inherit;cursor:pointer}
 .empty,.err{padding:24px;text-align:center;color:var(--muted)}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -71,7 +77,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 const $=id=>document.getElementById(id);
 const state={fam:"",q:"",product:"",status:"",phase:"",cloud:"",newOnly:false,shown:100};
 const STCLS={"In development":"st-dev","Rolling out":"st-roll","Launched":"st-done","Cancelled":"st-can"};
-let data=[];
+let data=[];const open=new Set();
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const weekAgo=()=>{const d=new Date();d.setDate(d.getDate()-7);return d.toISOString().slice(0,10)};
 const fillSelect=(id,vals)=>{const el=$(id);[...new Set(vals)].filter(Boolean).sort().forEach(v=>el.add(new Option(v,v)))};
@@ -102,10 +108,15 @@ function render(){
         ${i.firstSeen&&i.firstSeen>=wk?'<span class="newtag">New</span>':""}
         <span>ID ${esc(i.id)}</span>
       </div>
-      ${i.summary?`<p class="sum">${esc(i.summary)}</p>`:""}
+      ${i.summary?`<p class="sum${open.has(i.id)?" open":""}" id="s${esc(i.id)}">${esc(i.summary)}</p>
+      ${i.summary.length>200||i.summary.includes("\n")?`<button class="link fold" data-id="${esc(i.id)}" aria-expanded="${open.has(i.id)}" aria-controls="s${esc(i.id)}">${open.has(i.id)?"Show less":"Show full text"}</button>`:""}`:""}
+      <div class="docs">
+        ${i.doc?`<a href="${esc(i.doc.url)}" target="_blank" rel="noopener">Documentation: ${esc(i.doc.title)}</a> <span class="muted">(${esc(i.doc.kind)})</span>`:'<span class="muted">No matching documentation found</span>'}
+        <a href="https://learn.microsoft.com/en-us/search/?terms=${encodeURIComponent(i.title)}" target="_blank" rel="noopener">Search Microsoft Learn</a>
+      </div>
     </article>`).join(""):'<div class="empty">No items match these filters.</div>';
   $("more").hidden=rows.length<=state.shown;
-  $("more").textContent="Show more ("+(rows.length-state.shown)+" left)";
+  $("more").textContent="Show more ("+Math.max(0,rows.length-state.shown)+" left)";
   document.querySelectorAll(".tile").forEach(t=>t.setAttribute("aria-pressed",String(t.dataset.fam===state.fam)));
 }
 function build(){
@@ -122,6 +133,10 @@ $("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t)
 $("q").addEventListener("input",e=>{state.q=e.target.value;state.shown=100;render()});
 $("newOnly").addEventListener("change",e=>{state.newOnly=e.target.checked;state.shown=100;render()});
 $("more").addEventListener("click",()=>{state.shown+=100;render()});
+$("list").addEventListener("click",e=>{const b=e.target.closest(".fold");if(!b)return;
+  const id=b.dataset.id,p=document.getElementById("s"+id),o=!open.has(id);
+  o?open.add(id):open.delete(id);p.classList.toggle("open",o);
+  b.textContent=o?"Show less":"Show full text";b.setAttribute("aria-expanded",String(o))});
 $("reset").addEventListener("click",()=>{Object.assign(state,{fam:"",q:"",product:"",status:"",phase:"",cloud:"",newOnly:false,shown:100});
   ["q","product","status","phase","cloud"].forEach(k=>$(k).value="");$("newOnly").checked=false;render()});
 
