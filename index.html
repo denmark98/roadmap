@@ -78,10 +78,10 @@ const $=id=>document.getElementById(id);
 const state={fam:"",q:"",product:"",status:"",phase:"",cloud:"",newOnly:false,shown:100};
 const STCLS={"In development":"st-dev","Rolling out":"st-roll","Launched":"st-done","Cancelled":"st-can"};
 const PHASES={
-  "General Availability only":{test:p=>p.length===1&&p[0]==="General Availability"},
-  "Preview first, then GA":{test:p=>p.includes("Preview")&&p.includes("General Availability")},
-  "Preview only":{test:p=>p.includes("Preview")&&!p.includes("General Availability")},
-  "Targeted Release":{test:p=>p.includes("Targeted Release")},
+  "Straight to GA, no preview":{test:p=>p.length===1&&p[0]==="General Availability"},
+  "Preview, then GA":{test:p=>p.includes("Preview")&&p.includes("General Availability")},
+  "Preview only, no GA planned":{test:p=>p.includes("Preview")&&!p.includes("General Availability")},
+  "Targeted release (early access)":{test:p=>p.includes("Targeted release (early access)")},
   "No phase listed":{test:p=>p.length===0}
 };
 let data=[];const open=new Set();
